@@ -49,6 +49,33 @@ class TestDataArrayRolling:
                     expected.values[expected.values.nonzero()],
                 )
 
+    def test_rolling_iter_center(self) -> None:
+        """Test that center parameter is correctly handled during iteration."""
+        # Create test data
+        da = DataArray(np.arange(1, 10), dims="x")
+        
+        # Test with different window sizes and center parameter
+        for window_size in [2, 3, 4, 5]:
+            for center in [True, False]:
+                rolling_obj = da.rolling(x=window_size, center=center)
+                
+                # Get results from direct mean calculation
+                expected = rolling_obj.mean().values
+                
+                # Get results from manual iteration
+                actual = [window.mean().values.item() for label, window in rolling_obj]
+                
+                # They should match
+                assert_array_equal(
+                    np.isnan(expected), np.isnan(actual),
+                    f"NaN positions don't match for window={window_size}, center={center}"
+                )
+                np.testing.assert_allclose(
+                    expected[~np.isnan(expected)], 
+                    [x for x in actual if not np.isnan(x)],
+                    err_msg=f"Values don't match for window={window_size}, center={center}"
+                )
+
     @pytest.mark.parametrize("da", (1,), indirect=True)
     def test_rolling_repr(self, da) -> None:
         rolling_obj = da.rolling(time=7)
