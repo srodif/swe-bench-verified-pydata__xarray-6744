@@ -270,11 +270,37 @@ class DataArrayRolling(Rolling["DataArray"]):
     def __iter__(self) -> Iterator[tuple[RollingKey, DataArray]]:
         if self.ndim > 1:
             raise ValueError("__iter__ is only supported for 1d-rolling")
-        stops = np.arange(1, len(self.window_labels) + 1)
-        starts = stops - int(self.window[0])
-        starts[: int(self.window[0])] = 0
+        
+        if self.center[0]:
+            # For centered windows, calculate proper start/stop for each position
+            window_size = int(self.window[0])
+            
+            starts = []
+            stops = []
+            
+            for i in range(len(self.window_labels)):
+                # For both even and odd window sizes, center around position i
+                # We want window_size//2 elements before i and (window_size - window_size//2) elements after i (including i)
+                before = window_size // 2
+                after = window_size - before
+                ideal_start = i - before
+                ideal_stop = i + after
+                
+                starts.append(ideal_start)
+                stops.append(ideal_stop)
+                
+        else:
+            # Original behavior for non-centered windows
+            stops = np.arange(1, len(self.window_labels) + 1)
+            starts = stops - int(self.window[0])
+            starts = np.maximum(starts, 0)  # Ensure starts >= 0
+        
         for (label, start, stop) in zip(self.window_labels, starts, stops):
-            window = self.obj.isel({self.dim[0]: slice(start, stop)})
+            # Extract the window, handling boundary cases
+            actual_start = max(0, start)
+            actual_stop = min(len(self.window_labels), stop)
+                
+            window = self.obj.isel({self.dim[0]: slice(actual_start, actual_stop)})
 
             counts = window.count(dim=self.dim[0])
             window = window.where(counts >= self.min_periods)
